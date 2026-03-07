@@ -270,90 +270,80 @@ class CBT_Theme_Templates {
 			}
 		}
 
-		// Now, if the matched patterns array contains files to update, update them.
+		// Update matched PHP pattern files only.
 		if ( ! empty( $matched_patterns ) ) {
 			foreach ( $matched_patterns as $matched_pattern_slug => $matched_pattern_path ) {
-
-				// Find the corresponding new content for the matched pattern.
 				foreach ( $template_part_matches as $template_part_match ) {
 					if ( $template_part_match['slug'] === $matched_pattern_slug ) {
-
-						// Read existing pattern file.
 						$existing_content = file_get_contents( $matched_pattern_path );
-
-						// Split at the first closing PHP tag to preserve the header.
 						$parts = preg_split( '/\?>\s*/', $existing_content, 2 );
 
 						if ( isset( $parts[1] ) ) {
-							// Keep header, replace only the content after.
-							$updated_content = $parts[0] . "?>\n" . $template_part_match['new_content'];
+							$updated_content = $parts[0] . "?>\n" . $template_part_match['new_content'] . "\n";
 						} else {
-							// If no closing PHP tag, just prepend it.
-							$updated_content = "<?php\n?>" . $template_part_match['new_content'];
+							$updated_content = "<?php\n?>" . $template_part_match['new_content'] . "\n";
 						}
 
-						// Write the updated content back to the file.
 						file_put_contents( $matched_pattern_path, $updated_content );
 						break;
 					}
 				}
 			}
-		} else {
+		}
 
-			foreach ( $theme_templates->templates as $template ) {
+		// Process templates normally
+		foreach ( $theme_templates->templates as $template ) {
+			$template = self::prepare_template_for_export( $template, $slug, $options );
 
-				$template = self::prepare_template_for_export( $template, $slug, $options );
+			file_put_contents(
+				$template_dir . DIRECTORY_SEPARATOR . $template->slug . '.html',
+				$template->content
+			);
 
-				// Write the template content
-				file_put_contents(
-					$template_dir . DIRECTORY_SEPARATOR . $template->slug . '.html',
-					$template->content
-				);
-
-				// Write the media assets if there are any
-				if ( $template->media ) {
-					CBT_Theme_Media::add_media_to_local( $template->media );
-				}
-
-				// Write the pattern if it exists
-				if ( isset( $template->pattern ) ) {
-					// If there is no patterns folder, create it.
-					if ( ! is_dir( $patterns_dir ) ) {
-						wp_mkdir_p( $patterns_dir );
-					}
-					file_put_contents(
-						$patterns_dir . DIRECTORY_SEPARATOR . $template->slug . '.php',
-						$template->pattern
-					);
-				}
+			if ( $template->media ) {
+				CBT_Theme_Media::add_media_to_local( $template->media );
 			}
 
-			foreach ( $theme_templates->parts as $template ) {
-
-				$template = self::prepare_template_for_export( $template, $slug, $options );
-
-				// Write the template content
+			if ( isset( $template->pattern ) ) {
+				if ( ! is_dir( $patterns_dir ) ) {
+					wp_mkdir_p( $patterns_dir );
+				}
 				file_put_contents(
-					$template_part_dir . DIRECTORY_SEPARATOR . $template->slug . '.html',
-					$template->content
+					$patterns_dir . DIRECTORY_SEPARATOR . $template->slug . '.php',
+					$template->pattern . "\n"
 				);
+			}
+		}
 
-				// Write the media assets if there are any
-				if ( $template->media ) {
-					CBT_Theme_Media::add_media_to_local( $template->media );
-				}
+		// Process template parts
+		foreach ( $theme_templates->parts as $template ) {
 
-				// Write the pattern if it exists
-				if ( isset( $template->pattern ) ) {
-					// If there is no patterns folder, create it.
-					if ( ! is_dir( $patterns_dir ) ) {
-						wp_mkdir_p( $patterns_dir );
-					}
-					file_put_contents(
-						$patterns_dir . DIRECTORY_SEPARATOR . $template->slug . '.php',
-						$template->pattern
-					);
+			$slug_clean = str_replace( DIRECTORY_SEPARATOR . DIRECTORY_SEPARATOR, DIRECTORY_SEPARATOR, $template->id );
+
+			// Skip writing HTML if a matching PHP pattern exists
+			if ( isset( $matched_patterns[ $slug_clean ] ) ) {
+				continue;
+			}
+
+			$template = self::prepare_template_for_export( $template, $slug, $options );
+
+			file_put_contents(
+				$template_part_dir . DIRECTORY_SEPARATOR . $template->slug . '.html',
+				$template->content
+			);
+
+			if ( $template->media ) {
+				CBT_Theme_Media::add_media_to_local( $template->media );
+			}
+
+			if ( isset( $template->pattern ) ) {
+				if ( ! is_dir( $patterns_dir ) ) {
+					wp_mkdir_p( $patterns_dir );
 				}
+				file_put_contents(
+					$patterns_dir . DIRECTORY_SEPARATOR . $template->slug . '.php',
+					$template->pattern . "\n"
+				);
 			}
 		}
 	}
